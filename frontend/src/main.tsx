@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, Routes, Route } from "react-router";
 import "./index.css";
 import App from "./App.tsx";
-import Login from "./Login.tsx";
+// import Login from "./Login.tsx";
 import Connect4 from "./Connect4.tsx";
 import TicTacToe from "./TicTacToe.tsx";
 import Battleship from "./Battleship.tsx";
@@ -20,7 +20,7 @@ createRoot(document.getElementById("root")!).render(
         <Route path="checkers" element={<Checkers />} />
 
         {/* <Route element={<AuthLayout />}> */}
-        <Route path="login" element={<Login />} />
+        {/* <Route path="login" element={<Login />} /> */}
         {/* <Route path="register" element={<Register />} /> */}
         {/* </Route> */}
       </Routes>

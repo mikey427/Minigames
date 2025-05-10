@@ -24,5 +24,10 @@ export default defineConfig(({ mode }) => {
     define: {
       // "process.env.SOME_KEY": JSON.stringify(env.SOME_KEY),
     },
+    server: {
+      watch: {
+        usePolling: true,
+      },
+    },
   };
 });
