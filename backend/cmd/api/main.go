@@ -22,7 +22,7 @@ func main() {
 			panic(err)
 		}
 		// Hub = InitializeWSHub()
-		Hub := InitializeWSHub()
+		Hub = InitializeWSHub()
 		InitializeRoutes(dbClient, *Hub)
 
 	}()

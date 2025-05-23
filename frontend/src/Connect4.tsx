@@ -5,7 +5,8 @@ import { useSearchParams } from "react-router-dom";
 
 export default function Connect4() {
   const [gameState, setGameState] = useState({
-    NumTurns: 0,
+    gameCode: "",
+    numTurns: 0,
     currentTurn: 1, // 1 OR 2
     board: [
       // 0 = empty, 1 = player 1, 2 = player 2
@@ -28,6 +29,7 @@ export default function Connect4() {
 
   useEffect(() => {
     establishWSConnection();
+    updateGameState();
   }, []);
 
   async function establishWSConnection() {
@@ -45,11 +47,11 @@ export default function Connect4() {
     let ws = new WebSocket(
       `ws://localhost:8080/api/join?id=${gameCode}&player=${Number(playerNum)}`
     );
-    setWSConn(ws);
+
     // console.log(ws);
     ws.onopen = function () {
       // console.log("Connected");
-      ws.send("Connected");
+      // ws.send("Connected");
     };
     ws.onclose = function (evt) {
       console.log("I'm sorry. Bye!");
@@ -59,6 +61,7 @@ export default function Connect4() {
       // console.log(`evt.data: ${evt.data}`);
       // console.log(`evt.data.gameData: ${evt.data.gameData}`);
       const parsedData = JSON.parse(evt.data);
+      console.log(`parsedData: ${JSON.stringify(parsedData)}`);
       if (!parsedData?.gameData?.message) {
         console.log(
           `evt.data.gameData: ${JSON.stringify(parsedData.gameData)}`
@@ -72,19 +75,32 @@ export default function Connect4() {
     ws.onerror = function (evt) {
       console.log("ERR: " + evt);
     };
-
+    setWSConn(ws);
     // setInterval(function () {
     //   ws.send("Hello, Server!");
     // }, 1000);
   }
 
+  async function updateGameState() {
+    console.log("Requested state");
+    WSConn?.send(
+      JSON.stringify({
+        msgType: "retrieve_state",
+        gameId: gameCode,
+      })
+    );
+  }
+
   async function makeMove(event: MouseEvent<Element>) {
-    const col = event.target.id;
-    console.log(event.target.id);
+    // const target = event.target as HTMLDivElement;
+    const col = event.currentTarget.id;
+    // console.log("target", target);
+    // console.log(col);
+    console.log(event.currentTarget.id);
     WSConn?.send(
       JSON.stringify({
         msgType: "make_move",
-        columnIndex: col,
+        columnIndex: String(col),
         gameId: gameCode,
         playerNum: playerNum,
       })
@@ -548,7 +564,7 @@ export default function Connect4() {
               .fill()
               .map((_, colIndex) => (
                 <div
-                  key={colIndex}
+                  id={`${colIndex}`}
                   className="flex flex-col gap-2"
                   onClick={makeMove}
                 >

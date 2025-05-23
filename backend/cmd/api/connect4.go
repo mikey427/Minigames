@@ -1,16 +1,66 @@
 package main
 
-import "fmt"
+import (
+	"fmt"
+	"strconv"
+)
 
-func makeMove(WSHub WSHub, gameId string, colIndex string, playerNum int) {
-	currGameData, exists := WSHub.Rooms[gameId].gameData
-	if !exists {
-		fmt.Println("Game not found")
+func makeMove(Hub *WSHub, gameId string, colIndex string, playerNum int) {
+	// fmt.Println(gameId)
+	// fmt.Println("Hub:")
+	// fmt.Println(Hub)
+	// fmt.Println(Hub.Rooms)
+
+	room, ok := Hub.Rooms[gameId]
+	if !ok || room == nil {
+		fmt.Println("makeMove error: room with gameId  not found")
+		return
 	}
-	chosenCol := currGameData.board[colIndex]
-	for _, boardPos := range chosenCol {
-		fmt.Println(boardPos)
+
+	intColIndex, err := strconv.Atoi(colIndex)
+	if err != nil {
+		fmt.Println("Error converting string to integer:", err)
+		return
 	}
+
+	// if !exists {
+	// 	fmt.Println("Game not found")
+	// }
+	var firstEmptyIdx int
+	emptyIdxFound := false
+
+	col := Hub.Rooms[gameId].gameData.Board[intColIndex]
+
+	for index, value := range col {
+		if value == 0 {
+			firstEmptyIdx = index
+			emptyIdxFound = true
+		} else if !emptyIdxFound && index == 0 {
+			fmt.Println("Column full, returning")
+			return
+		}
+	}
+
+	if !emptyIdxFound {
+		fmt.Println("Column full, returning")
+		return
+	}
+	if playerNum == room.gameData.CurrentTurn {
+		room.gameData.Board[intColIndex][firstEmptyIdx] = playerNum
+		if playerNum == 1 {
+			room.gameData.CurrentTurn = 2
+		} else {
+			room.gameData.CurrentTurn = 1
+		}
+
+		message := WSMessage{
+			GameId:   gameId,
+			GameData: Hub.Rooms[gameId].gameData,
+		}
+
+		room.SendMessage(gameId, message)
+	}
+
 }
 
 type Connect4State struct {
@@ -37,5 +87,6 @@ func InitializeConnect4GameState(gameCode string) Connect4State {
 			{0, 0, 0, 0, 0, 0},
 		},
 	}
+	// fmt.Println(initialGameState)
 	return initialGameState
 }

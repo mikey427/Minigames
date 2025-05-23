@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"log"
 	"net/http"
 
 	"github.com/gorilla/websocket"
@@ -57,29 +56,32 @@ func handleConnection(ws *websocket.Conn, logger echo.Logger) {
 			logger.Error(err)
 			break // Exit the loop on error
 		}
+		// fmt.Println("Received WS message from front end")
 		var msgReceived IncMessage
+		// fmt.Printf("Raw message: %s", msg)
 		err = json.Unmarshal(msg, &msgReceived)
 		if err != nil {
-			log.Println("Error unmarshaling JSON:", err)
+			fmt.Println("Error unmarshaling JSON:", err)
 			return
 		}
 		MessageHandler(msgReceived)
-		fmt.Printf("%s\n", msg)
+		// fmt.Printf("%s\n", msg)
 
 		// Write
-		jsonData, err := json.Marshal(map[string]string{
-			"message": "Hello Client from Backend!",
-		})
-		if err != nil {
-			log.Println("Error marshaling JSON:", err)
-			return
-		}
+		// currGameState := cc.WSHub.Rooms[msgReceived.GameId]
+		// jsonData, err := json.Marshal(map[string]string{
+		// 	"message": "Hello Client from Backend!",
+		// })
+		// if err != nil {
+		// 	fmt.Println("Error marshaling JSON:", err)
+		// 	return
+		// }
 
-		err = ws.WriteMessage(websocket.TextMessage, jsonData)
-		if err != nil {
-			log.Println("Error sending message:", err)
-			return
-		}
+		// err = ws.WriteMessage(websocket.TextMessage, jsonData)
+		// if err != nil {
+		// 	fmt.Println("Error sending message:", err)
+		// 	return
+		// }
 	}
 }
 
@@ -91,9 +93,20 @@ type IncMessage struct {
 }
 
 func MessageHandler(msg IncMessage) {
+	// fmt.Println("In messageHandler")
+	// fmt.Printf("Column Index: %s", msg.ColumnIndex)
 	switch msg.MsgType {
 	case "make_move":
+		fmt.Println("case before make move")
 		makeMove(Hub, msg.GameId, msg.ColumnIndex, msg.PlayerNum)
+	case "retrieve_state":
+		fmt.Println("Game State received")
+		fmt.Println(Hub.Rooms[msg.GameId].gameData)
+		message := WSMessage{
+			GameId:   msg.GameId,
+			GameData: Hub.Rooms[msg.GameId].gameData,
+		}
+		Hub.Rooms[msg.GameId].SendMessage(msg.GameId, message)
 	}
 }
 
@@ -104,7 +117,7 @@ type WSHub struct {
 type Room struct {
 	Player1  *websocket.Conn
 	Player2  *websocket.Conn
-	gameData interface{}
+	gameData Connect4State
 }
 
 func (hub *WSHub) createRoom(c echo.Context, gameId string) {
@@ -113,16 +126,45 @@ func (hub *WSHub) createRoom(c echo.Context, gameId string) {
 		c.Logger().Error(err)
 		return
 	}
-
-	if hub.Rooms == nil {
-		hub.Rooms = make(map[string]*Room)
-	}
+	// fmt.Println(hub.Rooms)
 
 	hub.Rooms[gameId] = &Room{
 		Player1: Player1WS,
 	}
+	room, ok := Hub.Rooms[gameId]
+	if !ok || room == nil {
+		fmt.Println("create room error")
+		return
+	}
+	// fmt.Println("Room created with Player1:", hub.Rooms[gameId].Player1)
 
-	// Start handling connection in a goroutine
+	go handleConnection(Player1WS, c.Logger())
+}
+
+func (hub *WSHub) p1Reconnect(c echo.Context, gameId string) {
+	Player1WS, err := InitializeWebsocketServer(c)
+	if err != nil {
+		c.Logger().Error(err)
+		return
+	}
+
+	room, ok := hub.Rooms[gameId]
+	if !ok || room == nil {
+		fmt.Println("P1 Reconnection error: room with gameId not found")
+		return
+	}
+
+	room.Player1 = Player1WS
+	message := WSMessage{
+		GameId:   gameId,
+		GameData: room.gameData,
+	}
+
+	jsonData, err := json.Marshal(message)
+	if err == nil {
+
+		_ = Player1WS.WriteMessage(websocket.TextMessage, jsonData)
+	}
 	go handleConnection(Player1WS, c.Logger())
 }
 
@@ -136,21 +178,33 @@ func (hub *WSHub) p2JoinRoom(c echo.Context, gameId string) {
 	// if hub.Rooms == nil {
 	// 	hub.Rooms = make(map[string]*Room)
 	// }
-
+	var room *Room
 	if _, exists := hub.Rooms[gameId]; !exists {
+		fmt.Println("in p2join, room not found")
 		c.Logger().Error("Error finding existing room")
 		return
+	} else {
+		room = hub.Rooms[gameId]
 	}
 
 	hub.Rooms[gameId].Player2 = Player2WS
+	message := WSMessage{
+		GameId:   gameId,
+		GameData: room.gameData,
+	}
 
+	jsonData, err := json.Marshal(message)
+	if err == nil {
+		_ = Player2WS.WriteMessage(websocket.TextMessage, jsonData)
+	}
 	// Start handling connection in a goroutine
 	go handleConnection(Player2WS, c.Logger())
 }
 
 func InitializeWSHub() *WSHub {
-	WSHub := WSHub{}
-	return &WSHub
+	return &WSHub{
+		Rooms: make(map[string]*Room),
+	}
 }
 
 type WSMessage struct {
@@ -158,7 +212,7 @@ type WSMessage struct {
 	GameData any    `json:"gameData"`
 }
 
-func (room *Room) SendMessage(c echo.Context, gameId string, message WSMessage) error {
+func (room *Room) SendMessage(gameId string, message WSMessage) error {
 	jsonData, err := json.Marshal(message)
 	if err != nil {
 		return err
