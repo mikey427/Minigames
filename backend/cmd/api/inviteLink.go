@@ -164,17 +164,20 @@ func joinInviteLink(c echo.Context) error {
 
 	room, roomExists := cc.WSHub.Rooms[gameCode]
 	var gameState Connect4State
-
+	var sendMessage bool
 	switch {
 	case !roomExists && playerNum == 1:
 		createGameRoom(c)
 		gameState = InitializeConnect4GameState(gameCode)
-
+		if createdRoom, ok := cc.WSHub.Rooms[gameCode]; ok {
+			createdRoom.gameData = gameState
+		}
+		sendMessage = true
 	case roomExists && playerNum == 2:
 		fmt.Println("room exists, trying to create")
 		cc.WSHub.p2JoinRoom(c, gameCode)
 		gameState = room.gameData
-
+		sendMessage = true
 	case roomExists && playerNum == 1:
 		// fmt.Println("p1Reconnect")
 		cc.WSHub.p1Reconnect(c, gameCode)
@@ -184,13 +187,16 @@ func joinInviteLink(c echo.Context) error {
 	}
 	fmt.Println(gameState.CurrentTurn)
 	if room, ok := cc.WSHub.Rooms[gameCode]; ok {
-		msg := WSMessage{
-			GameId:   gameCode,
-			GameData: gameState,
+		if sendMessage {
+			msg := WSMessage{
+				GameId:   gameCode,
+				GameData: gameState,
+			}
+			if err := room.SendMessage(gameCode, msg); err != nil {
+				c.Logger().Error(err)
+			}
 		}
-		if err := room.SendMessage(gameCode, msg); err != nil {
-			c.Logger().Error(err)
-		}
+
 	}
 
 	return nil

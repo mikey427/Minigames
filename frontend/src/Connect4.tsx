@@ -19,6 +19,8 @@ export default function Connect4() {
       [0, 0, 0, 0, 0, 0], // Column 6
     ],
     turnHistory: [],
+    winFound: false,
+    winningPlayer: 0,
   });
   const [userId, setUserId] = useState(uuidv4());
   const [searchParams] = useSearchParams();
@@ -31,6 +33,10 @@ export default function Connect4() {
     establishWSConnection();
     updateGameState();
   }, []);
+
+  useEffect(() => {
+    console.log("WIN FOUND");
+  }, [gameState.winFound]);
 
   async function establishWSConnection() {
     console.log("gameCode " + gameCode);
@@ -67,6 +73,7 @@ export default function Connect4() {
           `evt.data.gameData: ${JSON.stringify(parsedData.gameData)}`
         );
         if (parsedData.gameData) {
+          console.log(parsedData.gameData);
           setGameState(parsedData.gameData);
         }
       }
@@ -92,12 +99,23 @@ export default function Connect4() {
   }
 
   async function makeMove(event: MouseEvent<Element>) {
-    // const target = event.target as HTMLDivElement;
+    if (!WSConn || WSConn.readyState !== WebSocket.OPEN) {
+      console.error("WebSocket not connected");
+      return;
+    }
+
+    if (gameState.winFound) {
+      console.log("Game already won");
+      return;
+    }
+
+    if (playerNum !== gameState.currentTurn) {
+      console.log("Not your turn");
+      return;
+    }
+
     const col = event.currentTarget.id;
-    // console.log("target", target);
-    // console.log(col);
-    console.log(event.currentTarget.id);
-    WSConn?.send(
+    WSConn.send(
       JSON.stringify({
         msgType: "make_move",
         columnIndex: String(col),
@@ -105,7 +123,6 @@ export default function Connect4() {
         playerNum: playerNum,
       })
     );
-    console.log("WS message sent");
   }
 
   return (
@@ -570,19 +587,22 @@ export default function Connect4() {
                 >
                   {Array(6)
                     .fill(0)
-                    .map((_, rowIndex) => (
-                      <div
-                        key={rowIndex}
-                        className="w-12 h-12 bg-indigo-500 rounded-full border-2 border-black flex items-center justify-center"
-                      >
-                        {gameState?.board[colIndex][rowIndex] === 1 && (
-                          <div className="w-10 h-10 bg-red-400 rounded-full"></div>
-                        )}
-                        {gameState?.board[colIndex][rowIndex] === 2 && (
-                          <div className="w-10 h-10 bg-yellow-300 rounded-full"></div>
-                        )}
-                      </div>
-                    ))}
+                    .map((_, rowIndex) => {
+                      const boardRowIndex = 5 - rowIndex;
+                      return (
+                        <div
+                          key={rowIndex}
+                          className="w-12 h-12 bg-indigo-500 rounded-full border-2 border-black flex items-center justify-center"
+                        >
+                          {gameState?.board[colIndex][boardRowIndex] === 1 && (
+                            <div className="w-10 h-10 bg-red-400 rounded-full"></div>
+                          )}
+                          {gameState?.board[colIndex][boardRowIndex] === 2 && (
+                            <div className="w-10 h-10 bg-yellow-300 rounded-full"></div>
+                          )}
+                        </div>
+                      );
+                    })}
                 </div>
               ))}
           </div>
